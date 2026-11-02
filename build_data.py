@@ -1,6 +1,6 @@
 # 把 share_houses.csv（加上 enrich.json 的座標與附近店家）轉成網站用的 site/data.json
 # 另外產生 artifact.html：資料與底圖直接內嵌，給 Claude Artifact 用
-import csv, json, pathlib
+import csv, json, os, pathlib
 
 here = pathlib.Path(__file__).parent
 enrich_path = here / "enrich.json"
@@ -32,7 +32,8 @@ for r in csv.DictReader(open(here / "share_houses.csv", encoding="utf-8-sig")):
 site = here / "site"
 # 網頁原始檔 index.src.html + 內嵌 Leaflet CSS -> site/index.html
 page = (here / "index.src.html").read_text(encoding="utf-8").replace(
-    "/*LEAFLET*/", (here / "leaflet.css").read_text(encoding="utf-8"))
+    "/*LEAFLET*/", (here / "leaflet.css").read_text(encoding="utf-8")).replace(
+    "__SITE_VERSION__", os.environ.get("SITE_VERSION", ""))  # 自動部署時 = 台灣日期.GitHub Actions 執行編號
 (site / "index.html").write_text(page, encoding="utf-8")
 (site / "data.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
 print(len(rows), "rows -> site/data.json")

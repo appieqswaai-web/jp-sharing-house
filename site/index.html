@@ -260,13 +260,15 @@ $("list").addEventListener("click", e => {
   }, 50);
 });
 
+const SITE_VERSION = "";  // build_data.py 填入（自動部署才有）
 async function start() {
   data = window.DATA || await fetch("data.json", {cache: "no-cache"}).then(r => r.json());
   if (!window.BASEMAP) window.BASEMAP = await fetch("basemap.json").then(r => r.json()).catch(() => null);
   [...new Set(data.map(r => r.site))].sort().forEach(s => $("site").add(new Option(s, s)));
   const t = data.map(r => r.fetched).sort().pop();
   $("foot").textContent = `資料抓取時間：${t}。價格與空房以原網站為準；寄宿家庭的月租是每晚價格 × 30 的估算。` +
-    `超商、超市距離是用 OpenStreetMap 店家資料算的直線距離，以 80 m = 步行 1 分換算，可能有沒登錄的店。地圖資料 © OpenStreetMap contributors。`;
+    `超商、超市距離是用 OpenStreetMap 店家資料算的直線距離，以 80 m = 步行 1 分換算，可能有沒登錄的店。地圖資料 © OpenStreetMap contributors。` +
+    (SITE_VERSION ? `　版本 ${SITE_VERSION}` : "");
   ["city","site","maxRent","maxMin","needConv","needSuper","minSize","bath","sort"].forEach(id => $(id).addEventListener("input", filter));
   $("tabList").onclick = () => setView("list");
   $("tabMap").onclick = () => setView("map");

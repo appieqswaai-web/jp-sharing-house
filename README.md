@@ -17,8 +17,13 @@
 | `template.yaml` | S3 + CloudFront 的 CloudFormation |
 | `deploy.bat` | 一鍵部署（需要 `aws login --profile Peter`） |
 
-## 更新流程（Windows）
+## 更新流程
 
-1. 新的 `share_houses.csv` 放進來
-2. 需要的話跑 `py enrich.py`、`py rooms.py`
-3. 跑 `deploy.bat`
+**自動部署（平常用這個）**：push 到 `main` → GitHub Actions（`.github/workflows/deploy.yml`）跑 `build_data.py`、上傳 S3、清 CloudFront 快取，約 30 秒上線。頁尾會顯示版本「台灣日期.執行編號」，例如 `2026.11.02.3`。
+
+1. 新的 `share_houses.csv` 放進來，需要的話在 PC 上跑 `py enrich.py`、`py rooms.py`
+2. commit + push 到 `main`
+
+GitHub 用 OIDC 換 AWS 臨時權限（角色 `github-sharehouse-deploy`，只信任這個 repo 的 main），repo 裡不存任何金鑰。角色第一次要在 PC 上跑 `deploy\setup_role.bat` 建立（`deploy/github-deploy-role.yaml`）。
+
+**手動部署（備用）**：PC 上 `aws login --profile Peter` 後跑 `deploy.bat`（手動部署的頁面沒有版本號）。
