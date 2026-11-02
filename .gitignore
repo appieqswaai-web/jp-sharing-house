@@ -1,0 +1,6 @@
+# 物件頁快取（約 128 MB，rooms.py 會自己重抓）
+pages/
+*.log
+# build_data.py 產生、給 Claude Artifact 用
+artifact.html
+__pycache__/
