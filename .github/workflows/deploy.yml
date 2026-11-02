@@ -1,0 +1,31 @@
+# push 到 main → 重新產生 site/ → 上傳 S3 → 清 CloudFront 快取（約 30 秒上線）
+name: deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  id-token: write   # GitHub 給 AWS 的登入 token（OIDC），不存任何金鑰
+  contents: read
+concurrency: deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      # 頁尾版本：台灣日期 + 這個 workflow 的執行編號，例如 2026.11.02.3
+      - run: echo "SITE_VERSION=$(TZ=Asia/Taipei date +%Y.%m.%d).${{ github.run_number }}" >> "$GITHUB_ENV"
+      - run: python build_data.py
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::118645514248:role/github-sharehouse-deploy
+          aws-region: ap-northeast-1
+      # bucket 和 CloudFront 從 share-house-site stack 的輸出讀，和 deploy.bat 一樣
+      - run: |
+          out() { aws cloudformation describe-stacks --stack-name share-house-site --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          BUCKET=$(out BucketName); DIST=$(out DistributionId)
+          aws s3 sync site "s3://$BUCKET" --delete
+          aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*" --query Invalidation.Id --output text
+          echo "上線：$(out WebsiteURL)　版本 $SITE_VERSION"

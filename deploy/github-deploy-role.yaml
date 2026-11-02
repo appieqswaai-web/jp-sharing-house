@@ -1,0 +1,50 @@
+# 只做一次：讓 GitHub Actions（只有這個 repo 的 main 分支）可以更新 share house 網站。
+# 權限只有：讀 share-house-site stack 的輸出、寫這個網站的 S3 bucket、清 CloudFront 快取。碰不到 IAM、資料庫或其他網站。
+# GitHub OIDC provider 字卡網站已經建過，這裡直接沿用。
+# 建立（PC 上）：
+#   aws cloudformation deploy --profile Peter --region ap-northeast-1 --stack-name share-house-github-deploy ^
+#     --template-file deploy/github-deploy-role.yaml --capabilities CAPABILITY_NAMED_IAM ^
+#     --parameter-overrides BucketName=<share-house-site 的 BucketName> DistributionId=<share-house-site 的 DistributionId>
+AWSTemplateFormatVersion: '2010-09-09'
+Parameters:
+  BucketName: {Type: String}
+  DistributionId: {Type: String}
+Resources:
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: github-sharehouse-deploy
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Federated: !Sub 'arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com'}
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                # GitHub 的 token 可能是舊格式（owner/repo）或新格式（owner@id/repo@id），兩種都只認這個 repo 的 main
+                token.actions.githubusercontent.com:sub:
+                  - repo:appieqswaai-web/jp-sharing-house:ref:refs/heads/main
+                  - repo:appieqswaai-web@341546264/jp-sharing-house@1442397610:ref:refs/heads/main
+      Policies:
+        - PolicyName: deploy-share-house-site
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Sub 'arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/share-house-site/*'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub 'arn:aws:s3:::${BucketName}'
+              - Effect: Allow
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource: !Sub 'arn:aws:s3:::${BucketName}/*'
+              - Effect: Allow
+                Action: cloudfront:CreateInvalidation
+                Resource: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${DistributionId}'
+Outputs:
+  RoleArn:
+    Value: !GetAtt Role.Arn
