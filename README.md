@@ -2,13 +2,13 @@
 
 大阪（到難波）／東京（到澀谷）的 share house 清單與地圖，可篩選月租、通勤時間、附近超商／超市、房間大小（㎡）、私人衛浴。
 
-線上版（GitHub Pages）：https://appieqswaai-web.github.io/jp-sharing-house/ ，測試站：https://appieqswaai-web.github.io/jp-sharing-house/test/
+線上版（GitHub Pages）：https://appieqswaai-web.github.io/jp-sharing-house/
 
 舊版（AWS，S3 + CloudFront，stack `share-house-site`）：https://dgxl9sp0gey5m.cloudfront.net
 
 ## 自動部署
 
-`.github/workflows/pages.yml`：推到 `dev`（或 `claude/*`）→ 測試站 `/test/`；合併到 `main` → 正式站。頁面標題旁顯示版本 `YYYY.MM.DD.<run number>`。資料改了只要更新 `share_houses.csv`／`rooms.json`／`enrich.json` 再推上去，網站會自己重建。
+`.github/workflows/pages.yml`：沒有測試站：推到 `main` 就直接更新正式站。頁面標題旁顯示版本 `YYYY.MM.DD.<run number>`。資料改了只要更新 `share_houses.csv`／`rooms.json`／`enrich.json` 再推上去，網站會自己重建。
 
 ## 檔案
 

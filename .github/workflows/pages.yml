@@ -1,10 +1,10 @@
 # 自動部署到 GitHub Pages（gh-pages 分支）
-# main → 正式站（根目錄）；dev 或 claude/* → 測試站（/test/，橘色測試站橫條）
+# 只有 main → 正式站（不再有測試站）
 # 頁面顯示版本 YYYY.MM.DD.<run number>
 name: Deploy GitHub Pages
 on:
   push:
-    branches: [main, dev, 'claude/**']
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
@@ -24,7 +24,6 @@ jobs:
         run: |
           VERSION="$(TZ=Asia/Taipei date +%Y.%m.%d).${{ github.run_number }}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          if [ "$GITHUB_REF_NAME" != "main" ]; then export TEST=1; fi
           VERSION="$VERSION" python build_data.py
       - name: Publish to gh-pages branch
         env:
@@ -36,13 +35,9 @@ jobs:
           else
             mkdir out && git -C out init -b gh-pages && git -C out remote add origin "$URL"
           fi
-          if [ "$GITHUB_REF_NAME" = "main" ]; then
-            # 正式站：換掉根目錄，保留 /test/
-            find out -mindepth 1 -maxdepth 1 ! -name .git ! -name test -exec rm -rf {} +
-            cp -r site/. out/
-          else
-            rm -rf out/test && mkdir -p out/test && cp -r site/. out/test/
-          fi
+          # 正式站：整個換掉（舊的 /test/ 也一起刪掉）
+          find out -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -r site/. out/
           touch out/.nojekyll
           cd out
           git config user.name "github-actions[bot]"
