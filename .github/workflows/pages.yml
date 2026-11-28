@@ -50,11 +50,5 @@ jobs:
           git add -A
           git commit -m "deploy $VERSION from $GITHUB_REF_NAME" || echo "nothing changed"
           git push origin gh-pages
-      - name: Turn on Pages from gh-pages (first time only, may need repo settings instead)
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/${GITHUB_REPOSITORY}/pages" >/dev/null 2>&1 || \
-            gh api -X POST "repos/${GITHUB_REPOSITORY}/pages" -f "source[branch]=gh-pages" -f "source[path]=/"
-          echo "Site: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/  version $VERSION"
+      - name: Show site address
+        run: echo "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/  version $VERSION"
