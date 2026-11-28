@@ -33,11 +33,9 @@ site = here / "site"
 # 網頁原始檔 index.src.html + 內嵌 Leaflet CSS -> site/index.html
 page = (here / "index.src.html").read_text(encoding="utf-8").replace(
     "/*LEAFLET*/", (here / "leaflet.css").read_text(encoding="utf-8"))
-# GitHub Actions 會給 VERSION（YYYY.MM.DD.<run number>）；測試站另給 TEST=1。本機建置不顯示版本。
+# GitHub Actions 會給 VERSION（YYYY.MM.DD.<run number>）。本機建置不顯示版本。
 version = os.environ.get("VERSION", "")
 page = page.replace("<!--VERSION-->", f'<span id="ver">版本 {version}</span>' if version else "")
-page = page.replace("<!--TESTBAR-->", '<div class="testbar">測試站：確認沒問題再合併到 main</div>'
-                    if os.environ.get("TEST") else "")
 (site / "index.html").write_text(page, encoding="utf-8")
 (site / "data.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
 print(len(rows), "rows -> site/data.json")
