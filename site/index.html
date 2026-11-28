@@ -69,11 +69,23 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 .leaflet-bar a{background:var(--card);color:var(--text)}
 .leaflet-tooltip.st{background:transparent;border:0;box-shadow:none;color:var(--text);font-weight:700;font-size:13px;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}
 .leaflet-tooltip.st:before{display:none}
+.bathrow{padding-top:0;gap:10px}
+.bathlab{font-size:13px;font-weight:600;white-space:nowrap}
+.bathrow .tabs button{padding:6px 10px;white-space:nowrap}
+.tabs button .n{opacity:.75;font-size:12px;margin-left:3px;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;border-radius:6px;padding:2px 8px;font-size:13px;font-weight:700;width:fit-content}
+.badge.good{background:color-mix(in srgb,var(--good) 16%,transparent)}
+.badge.warn{background:color-mix(in srgb,var(--warn) 16%,transparent)}
+.badge.bad{background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.badge.mut{background:var(--chip)}
+.testbar{background:#d9480f;color:#fff;text-align:center;font-size:13px;font-weight:700;padding:4px}
+#ver{color:var(--muted);font-size:12px;margin-left:6px}
 footer .wrap{padding-block:8px 32px;color:var(--muted);font-size:12px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
+
 <header><div class="wrap">
   <h1>Share House 通勤圈</h1>
   <div class="sub">大阪：到難波．東京：到澀谷。通勤分鐘為估算值，已排除女性限定。超商步行 5 分內是基本條件，附近有超市加分。</div>
@@ -89,11 +101,6 @@ footer .wrap{padding-block:8px 32px;color:var(--muted);font-size:12px}
   <label><input id="needConv" type="checkbox"> 超商 5 分內</label>
   <label><input id="needSuper" type="checkbox"> 超市 10 分內</label>
   <label>房間至少 <input id="minSize" type="number" step="1" placeholder="㎡" style="width:70px"></label>
-  <select id="bath" aria-label="私人衛浴">
-    <option value="">衛浴不限</option>
-    <option value="some">有私人衛浴的房間</option>
-    <option value="all">每間都有私人衛浴</option>
-  </select>
   <select id="sort">
     <option value="minutes">依通勤時間</option>
     <option value="rent">依月租（低→高）</option>
@@ -103,6 +110,12 @@ footer .wrap{padding-block:8px 32px;color:var(--muted);font-size:12px}
     <option value="size">依房間大小（大→小）</option>
   </select>
   <span id="count"></span>
+</div>
+<div class="wrap controls bathrow">
+  <span class="bathlab">🚿 房間內衛浴</span>
+  <div class="tabs" role="group" aria-label="私人衛浴" id="bath">
+    <button data-v="" aria-pressed="true">全部</button><button data-v="yes" aria-pressed="false">有</button><button data-v="all" aria-pressed="false">每間都有</button><button data-v="no" aria-pressed="false">沒有</button><button data-v="unk" aria-pressed="false">不確定</button>
+  </div>
 </div></div>
 <main>
   <div class="wrap" id="list"></div>
@@ -129,7 +142,7 @@ const isRough = r => /約略/.test(r.geo || "");
 const convLevel = r => !r.conv ? "bad" : r.conv.m <= 400 ? "good" : r.conv.m <= 800 ? "warn" : "bad";
 const gmap = r => "https://www.google.com/maps/search/?api=1&query=" +
   encodeURIComponent(r.lat && r.geo !== "最近車站（約略）" ? r.lat + "," + r.lng : r.name + " " + r.station + "駅");
-let data = [], rows = [], map, pins, view = "list";
+let data = [], rows = [], map, pins, view = "list", bathVal = "";
 
 function facHTML(r) {
   if (!r.lat) return `<div class="meta">沒有位置資料</div>`;
@@ -143,30 +156,40 @@ function facHTML(r) {
 
 const jo = m => (m / 1.62).toFixed(1).replace(/\.0$/, "");  // 1 畳 ≈ 1.62 ㎡
 const num = n => String(n).replace(/\.0$/, "");
+// 私人衛浴分類：yes = 至少部分房間有，all = 每間都有，no = 共用，unk = 不確定或沒有資料
+const bathKind = r => r.bath === "全室有" ? "all" : r.bath === "部分房間有" ? "some" : r.bath === "共用" ? "no" : "unk";
+function bathBadge(r) {
+  const [cls, text] = {all: ["good", "🚿 私人衛浴：每間都有"], some: ["warn", "🚿 私人衛浴：部分房間有"],
+    no: ["bad", "🚫 沒有私人衛浴（共用）"], unk: ["mut", "❔ 衛浴：不確定"]}[bathKind(r)];
+  return `<span class="badge ${cls}" ${r.bathNote ? `title="${esc(r.bathNote)}"` : ""}>${text}</span>`;
+}
+const bathOk = (r, v) => !v || (v === "yes" ? ["all", "some"].includes(bathKind(r)) : bathKind(r) === v);
 function roomHTML(r) {
   const size = r.sizeMin == null ? `<span class="mut">沒有資料</span>`
     : r.sizeMin === r.sizeMax ? `${num(r.sizeMin)} ㎡ <span class="mut">（約 ${jo(r.sizeMin)} 畳）</span>`
     : `${num(r.sizeMin)}～${num(r.sizeMax)} ㎡ <span class="mut">（約 ${jo(r.sizeMin)}～${jo(r.sizeMax)} 畳）</span>`;
-  const cls = {"全室有": "good", "部分房間有": "warn"}[r.bath] || "mut";
-  const label = {"全室有": "每間都有", "部分房間有": "部分房間有", "共用": "共用", "未知": "不確定"}[r.bath] || "沒有資料";
-  const bath = `<span class="${cls}" ${r.bathNote ? `title="${esc(r.bathNote)}"` : ""}>${label}</span>`;
-  return `<div class="fac"><span>房間</span><span>${size}</span><span>私人衛浴</span><span>${bath}</span></div>`;
+  return `<div class="fac"><span>房間</span><span>${size}</span></div>`;
 }
 
 function filter() {
   const city = $("city").value, site = $("site").value;
   const maxRent = +$("maxRent").value || Infinity, maxMin = +$("maxMin").value || Infinity;
   const key = $("sort").value;
-  const minSize = +$("minSize").value || 0, bath = $("bath").value;
+  const minSize = +$("minSize").value || 0, bath = bathVal;
   const val = r => key === "conv" ? r.conv?.m : key === "super" ? r.super?.m
     : key === "size" ? (r.sizeMax == null ? null : -r.sizeMax)
     : key === "rentDesc" ? (r.rent == null ? null : -r.rent) : r[key];
-  rows = data.filter(r => (!city || r.city === city) && (!site || r.site === site)
+  const base = data.filter(r => (!city || r.city === city) && (!site || r.site === site)
       && (r.rent ?? 0) <= maxRent && (r.minutes ?? 0) <= maxMin
       && (!minSize || (r.sizeMax ?? 0) >= minSize)
-      && (!bath || (bath === "all" ? r.bath === "全室有" : ["全室有", "部分房間有"].includes(r.bath)))
       && (!$("needConv").checked || (r.conv && r.conv.m <= 400))
-      && (!$("needSuper").checked || (r.super && r.super.m <= 800)))
+      && (!$("needSuper").checked || (r.super && r.super.m <= 800)));
+  // 衛浴按鈕上的數字 = 套用其他條件後，各類有幾間
+  $("bath").querySelectorAll("button").forEach(b => {
+    const n = base.filter(r => bathOk(r, b.dataset.v)).length;
+    b.innerHTML = b.dataset.label + `<span class="n">${n}</span>`;
+  });
+  rows = base.filter(r => bathOk(r, bath))
     .sort((a, b) => (val(a) ?? 1e9) - (val(b) ?? 1e9) || (a.rent ?? 1e9) - (b.rent ?? 1e9));
   $("count").textContent = rows.length + " 間";
   view === "list" ? renderList() : renderMap();
@@ -184,6 +207,7 @@ function cardHTML(r, i, inMap = false) {
           onerror="this.parentNode.innerHTML='<a href=&quot;${esc(r.img)}&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>開啟原站圖片</a>'">` : "沒有圖片"}</div>
       <div class="body">
         <div class="name">${esc(r.name)}</div>
+        ${bathBadge(r)}
         <div class="price">${esc(r.rentText || yen(r.rent))}<span class="meta"> / 月</span></div>
         <div class="meta">${esc(r.station)}${r.walk != null ? " 徒步 " + r.walk + " 分" : ""}</div>
         <div class="chips">
@@ -267,7 +291,15 @@ async function start() {
   const t = data.map(r => r.fetched).sort().pop();
   $("foot").textContent = `資料抓取時間：${t}。價格與空房以原網站為準；寄宿家庭的月租是每晚價格 × 30 的估算。` +
     `超商、超市距離是用 OpenStreetMap 店家資料算的直線距離，以 80 m = 步行 1 分換算，可能有沒登錄的店。地圖資料 © OpenStreetMap contributors。`;
-  ["city","site","maxRent","maxMin","needConv","needSuper","minSize","bath","sort"].forEach(id => $(id).addEventListener("input", filter));
+  $("bath").querySelectorAll("button").forEach(b => {
+    b.dataset.label = b.textContent;
+    b.onclick = () => {
+      bathVal = b.dataset.v;
+      $("bath").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      filter();
+    };
+  });
+  ["city","site","maxRent","maxMin","needConv","needSuper","minSize","sort"].forEach(id => $(id).addEventListener("input", filter));
   $("tabList").onclick = () => setView("list");
   $("tabMap").onclick = () => setView("map");
   filter();
