@@ -1,0 +1,60 @@
+# 自動部署到 GitHub Pages（gh-pages 分支）
+# main → 正式站（根目錄）；dev 或 claude/* → 測試站（/test/，橘色測試站橫條）
+# 頁面顯示版本 YYYY.MM.DD.<run number>
+name: Deploy GitHub Pages
+on:
+  push:
+    branches: [main, dev, 'claude/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build site
+        run: |
+          VERSION="$(TZ=Asia/Taipei date +%Y.%m.%d).${{ github.run_number }}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if [ "$GITHUB_REF_NAME" != "main" ]; then export TEST=1; fi
+          VERSION="$VERSION" python build_data.py
+      - name: Publish to gh-pages branch
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          URL="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code "$URL" gh-pages >/dev/null; then
+            git clone --depth 1 -b gh-pages "$URL" out
+          else
+            mkdir out && git -C out init -b gh-pages && git -C out remote add origin "$URL"
+          fi
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            # 正式站：換掉根目錄，保留 /test/
+            find out -mindepth 1 -maxdepth 1 ! -name .git ! -name test -exec rm -rf {} +
+            cp -r site/. out/
+          else
+            rm -rf out/test && mkdir -p out/test && cp -r site/. out/test/
+          fi
+          touch out/.nojekyll
+          cd out
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "deploy $VERSION from $GITHUB_REF_NAME" || echo "nothing changed"
+          git push origin gh-pages
+      - name: Turn on Pages from gh-pages (first time only, may need repo settings instead)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/pages" >/dev/null 2>&1 || \
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/pages" -f "source[branch]=gh-pages" -f "source[path]=/"
+          echo "Site: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/  version $VERSION"
